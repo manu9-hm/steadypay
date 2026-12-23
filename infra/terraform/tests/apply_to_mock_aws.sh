@@ -31,7 +31,8 @@ export AWS_ENDPOINT_URL=http://127.0.0.1:$port
 export AWS_ACCESS_KEY_ID=mock AWS_SECRET_ACCESS_KEY=mock AWS_DEFAULT_REGION=ap-south-1
 unset AWS_PROFILE AWS_SESSION_TOKEN
 
-for _ in $(seq 30); do curl -sf "$AWS_ENDPOINT_URL/moto-api/" >/dev/null && break; sleep 1; done
+for _ in $(seq 60); do curl -sf "$AWS_ENDPOINT_URL/moto-api/" >/dev/null && break; sleep 1; done
+curl -sf "$AWS_ENDPOINT_URL/moto-api/" >/dev/null || { cat "$work/moto.log"; exit 1; }
 
 cd "$work"
 $tf init -input=false -no-color >/dev/null

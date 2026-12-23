@@ -61,13 +61,16 @@ jobs:
     name: Terraform (${{ matrix.environment }}, mock AWS)
     runs-on: ubuntu-24.04
     strategy:
+      fail-fast: false
       matrix: { environment: [staging, prod] }
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: '3.13' }
       - uses: hashicorp/setup-terraform@v4
         with: { terraform_version: 1.17.3, terraform_wrapper: false }
       - run: terraform fmt -check -recursive infra/terraform
-      - run: pip install --quiet --break-system-packages 'moto[server]==5.2.7' boto3
+      - run: pip install --quiet 'moto[server]==5.2.7' boto3
       - run: infra/terraform/tests/apply_to_mock_aws.sh ${{ matrix.environment }}
 
   jenkins:
@@ -75,7 +78,9 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - run: pip install --quiet --break-system-packages ansible-core==2.22.1 ansible-lint==26.11.1
+      - uses: actions/setup-python@v7
+        with: { python-version: '3.13' }
+      - run: pip install --quiet ansible-core==2.22.1 ansible-lint==26.11.1
       - run: ansible-lint --offline
         working-directory: infra/ansible
       - run: infra/ansible/tests/run.sh
