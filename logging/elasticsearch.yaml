@@ -1,0 +1,54 @@
+# Elasticsearch and Kibana, run by the ECK operator with TLS and passwords on.
+# One node: losing it loses search, not logs, because Fluent Bit also writes to S3 on AWS.
+apiVersion: v1
+kind: Secret
+metadata: { name: log-writer-role, namespace: logging }
+stringData:
+  roles.yml: |-
+    log_writer:
+      cluster: [monitor]
+      indices:
+        - names: ["steadypay-*"]
+          privileges: [create_doc, create_index, view_index_metadata]
+---
+apiVersion: elasticsearch.k8s.elastic.co/v1
+kind: Elasticsearch
+metadata: { name: logs, namespace: logging }
+spec:
+  version: 9.6.0
+  auth:
+    roles: [{ secretName: log-writer-role }]
+    fileRealm: [{ secretName: log-writer }]   # user and password, made by install.sh
+  nodeSets:
+    - name: default
+      count: 1
+      config:
+        node.store.allow_mmap: false   # avoids a privileged container to change vm.max_map_count
+      podTemplate:
+        spec:
+          containers:
+            - name: elasticsearch
+              env: [{ name: ES_JAVA_OPTS, value: "-Xms1g -Xmx1g" }]
+              resources:
+                requests: { cpu: 250m, memory: 2Gi }
+                limits: { memory: 2Gi }
+      volumeClaimTemplates:
+        - metadata: { name: elasticsearch-data }
+          spec:
+            accessModes: [ReadWriteOnce]
+            resources: { requests: { storage: 20Gi } }
+---
+apiVersion: kibana.k8s.elastic.co/v1
+kind: Kibana
+metadata: { name: logs, namespace: logging }
+spec:
+  version: 9.6.0
+  count: 1
+  elasticsearchRef: { name: logs }
+  podTemplate:
+    spec:
+      containers:
+        - name: kibana
+          resources:
+            requests: { cpu: 100m, memory: 1Gi }
+            limits: { memory: 1500Mi }

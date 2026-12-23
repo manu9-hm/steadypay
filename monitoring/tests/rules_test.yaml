@@ -1,0 +1,151 @@
+# Run with: promtool test rules monitoring/tests/rules_test.yaml
+# Each block feeds made-up traffic to the real rules and checks which alerts fire.
+rule_files: [../../deploy/chart/files/rules.yaml]
+evaluation_interval: 1m
+
+tests:
+  - name: healthy traffic raises nothing
+    interval: 1m
+    input_series: &healthy
+      - { series: 'http_requests_total{route="/v1/payments",code="201"}', values: '0+6000x360' }
+      - { series: 'http_requests_total{route="/v1/payments",code="500"}', values: '0+3x360' }   # 0.05%
+      - { series: 'http_request_duration_seconds_bucket{route="/v1/payments",le="0.5"}', values: '0+5990x360' }
+      - { series: 'http_request_duration_seconds_count{route="/v1/payments"}', values: '0+6003x360' }
+      - { series: 'up{container="api",namespace="steadypay"}', values: '1x360' }
+      - { series: 'up{container="reconciler",namespace="steadypay"}', values: '1x360' }
+      - { series: 'ledger_mismatched_accounts', values: '0x360' }
+      - { series: 'ledger_unaccounted_paise', values: '0x360' }
+      - { series: 'payments_oldest_pending_seconds', values: '4x360' }
+      - { series: 'bank_circuit_open', values: '0x360' }
+    alert_rule_test: &silence
+      - { eval_time: 5h, alertname: ErrorBudgetBurnFast }
+      - { eval_time: 5h, alertname: ErrorBudgetBurnSlow }
+      - { eval_time: 5h, alertname: ErrorBudgetBurnTicket }
+      - { eval_time: 5h, alertname: PaymentsSlow }
+      - { eval_time: 5h, alertname: PaymentsAPIDown }
+      - { eval_time: 5h, alertname: LedgerMismatch }
+      - { eval_time: 5h, alertname: PaymentsStuckPending }
+      - { eval_time: 5h, alertname: ReconcilerDown }
+      - { eval_time: 5h, alertname: BankUnavailable }
+
+  - name: 3% of payments failing pages within the hour, and stops soon after the fix
+    interval: 1m
+    input_series:
+      - { series: 'http_requests_total{route="/v1/payments",code="201"}', values: '0+970x60 58200+1000x60' }
+      - { series: 'http_requests_total{route="/v1/payments",code="503"}', values: '0+30x60 1800x60' }
+    promql_expr_test:
+      - expr: steadypay:errors:ratio_5m
+        eval_time: 30m
+        exp_samples: [{ labels: 'steadypay:errors:ratio_5m', value: 0.03 }]
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: ErrorBudgetBurnFast
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: Payments are failing fast enough to use 2% of the monthly error budget in an hour
+              runbook_url: https://github.com/manu9-hm/steadypay/blob/main/docs/runbooks/ErrorBudgetBurnFast.md
+      - { eval_time: 70m, alertname: ErrorBudgetBurnFast }
+
+  - name: 0.8% failing is too slow for the fast alert but pages through the slow one
+    interval: 1m
+    input_series:
+      - { series: 'http_requests_total{route="/v1/payments",code="201"}', values: '0+9920x400' }
+      - { series: 'http_requests_total{route="/v1/payments",code="500"}', values: '0+80x400' }
+    alert_rule_test:
+      - { eval_time: 6h, alertname: ErrorBudgetBurnFast }
+      - eval_time: 6h
+        alertname: ErrorBudgetBurnSlow
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: Payments are failing fast enough to use 5% of the monthly error budget in six hours
+              runbook_url: https://github.com/manu9-hm/steadypay/blob/main/docs/runbooks/ErrorBudgetBurnSlow.md
+
+  - name: 0.2% failing for days opens a ticket and wakes nobody
+    interval: 10m
+    input_series:
+      - { series: 'http_requests_total{route="/v1/payments",code="201"}', values: '0+9980x600' }
+      - { series: 'http_requests_total{route="/v1/payments",code="500"}', values: '0+20x600' }
+    alert_rule_test:
+      - { eval_time: 4d, alertname: ErrorBudgetBurnSlow }
+      - eval_time: 4d
+        alertname: ErrorBudgetBurnTicket
+        exp_alerts:
+          - exp_labels: { severity: ticket }
+            exp_annotations:
+              summary: The error budget will run out before the month ends
+              runbook_url: https://github.com/manu9-hm/steadypay/blob/main/docs/runbooks/ErrorBudgetBurnTicket.md
+
+  - name: slow payments page even though none fail
+    interval: 1m
+    input_series:
+      - { series: 'http_request_duration_seconds_bucket{route="/v1/payments",le="0.5"}', values: '0+800x120' }
+      - { series: 'http_request_duration_seconds_count{route="/v1/payments"}', values: '0+1000x120' }
+    alert_rule_test:
+      - eval_time: 1h
+        alertname: PaymentsSlow
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: Too many payments take longer than 500 ms
+              runbook_url: https://github.com/manu9-hm/steadypay/blob/main/docs/runbooks/PaymentsSlow.md
+
+  - name: API and reconciler gone
+    interval: 1m
+    input_series:
+      - { series: 'up{container="api",namespace="steadypay"}', values: '1x5 0x20' }
+      - { series: 'up{container="reconciler",namespace="steadypay"}', values: '1x5 _x20' }
+    alert_rule_test:
+      - { eval_time: 5m, alertname: PaymentsAPIDown }
+      - eval_time: 20m
+        alertname: PaymentsAPIDown
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: Prometheus cannot reach a single payments API pod
+              runbook_url: https://github.com/manu9-hm/steadypay/blob/main/docs/runbooks/PaymentsAPIDown.md
+      - eval_time: 20m
+        alertname: ReconcilerDown
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: Pending payments are not being finished and the books are not being checked
+              runbook_url: https://github.com/manu9-hm/steadypay/blob/main/docs/runbooks/ReconcilerDown.md
+
+  - name: one missing paisa pages, even when it is negative
+    interval: 1m
+    input_series:
+      - { series: 'ledger_mismatched_accounts', values: '0x10' }
+      - { series: 'ledger_unaccounted_paise', values: '0x5 -1x5' }
+    alert_rule_test:
+      - { eval_time: 4m, alertname: LedgerMismatch }
+      - eval_time: 8m
+        alertname: LedgerMismatch
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: The books do not balance, so money was created or lost
+              runbook_url: https://github.com/manu9-hm/steadypay/blob/main/docs/runbooks/LedgerMismatch.md
+
+  - name: a bank outage opens a ticket first, and pages once a customer has waited five minutes
+    interval: 1m
+    input_series:
+      - { series: 'bank_circuit_open', values: '0 1x20' }
+      - { series: 'payments_oldest_pending_seconds', values: '0+60x20' }
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: BankUnavailable
+        exp_alerts:
+          - exp_labels: { severity: ticket }
+            exp_annotations:
+              summary: The bank is not answering, so new payments are left pending
+              runbook_url: https://github.com/manu9-hm/steadypay/blob/main/docs/runbooks/BankUnavailable.md
+      - { eval_time: 4m, alertname: PaymentsStuckPending }
+      - eval_time: 7m
+        alertname: PaymentsStuckPending
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: A customer has waited over five minutes for a payment to finish
+              runbook_url: https://github.com/manu9-hm/steadypay/blob/main/docs/runbooks/PaymentsStuckPending.md

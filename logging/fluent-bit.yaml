@@ -1,0 +1,52 @@
+# Reads the payments logs from every node and sends them to Elasticsearch
+serviceAccount: { name: fluent-bit }
+
+env:
+  - name: ES_PASSWORD
+    valueFrom: { secretKeyRef: { name: log-writer, key: password } }
+
+extraVolumes:
+  - name: es-ca
+    secret: { secretName: logs-es-http-certs-public }
+extraVolumeMounts:
+  - { name: es-ca, mountPath: /es-ca, readOnly: true }
+
+config:
+  inputs: |
+    [INPUT]
+        Name              tail
+        Tag               kube.*
+        Path              /var/log/containers/*_steadypay_*.log
+        multiline.parser  docker, cri
+        # Remembers where it stopped, so a restart neither repeats nor skips lines
+        DB                /var/log/fluent-bit-steadypay.db
+        Mem_Buf_Limit     20MB
+        Skip_Long_Lines   On
+
+  filters: |
+    [FILTER]
+        Name              kubernetes
+        Match             kube.*
+        # The app logs JSON: turn it into real fields such as payment_id and code
+        Merge_Log         On
+        Keep_Log          Off
+        Labels            Off
+        Annotations       Off
+
+  outputs: |
+    [OUTPUT]
+        Name                es
+        Match               kube.*
+        Host                logs-es-http
+        Port                9200
+        HTTP_User           log-writer
+        HTTP_Passwd         ${ES_PASSWORD}
+        tls                 On
+        tls.ca_file         /es-ca/ca.crt
+        Logstash_Format     On
+        Logstash_Prefix     steadypay
+        Suppress_Type_Name  On
+        # A repeated send after a timeout must not index the same line twice
+        Generate_ID         On
+        Write_Operation     create
+        Retry_Limit         10

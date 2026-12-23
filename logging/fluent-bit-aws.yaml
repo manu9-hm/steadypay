@@ -1,0 +1,29 @@
+# Added on top of fluent-bit.yaml on AWS: also keep every line in S3 for a year.
+# install.sh sets LOG_BUCKET and AWS_REGION. Access comes from EKS Pod Identity, so there
+# are no keys here.
+config:
+  # The chart's own [SERVICE] block, plus one line to include the file below
+  service: |
+    [SERVICE]
+        Daemon Off
+        Flush {{ .Values.flush }}
+        Log_Level {{ .Values.logLevel }}
+        Parsers_File /fluent-bit/etc/parsers.conf
+        Parsers_File /fluent-bit/etc/conf/custom_parsers.conf
+        HTTP_Server On
+        HTTP_Listen 0.0.0.0
+        HTTP_Port {{ .Values.metricsPort }}
+        Health_Check On
+    @INCLUDE s3.conf
+  extraFiles:
+    s3.conf: |
+      [OUTPUT]
+          Name              s3
+          Match             kube.*
+          bucket            ${LOG_BUCKET}
+          region            ${AWS_REGION}
+          total_file_size   50M
+          upload_timeout    5m
+          compression       gzip
+          use_put_object    On
+          s3_key_format     /payments/%Y/%m/%d/%H-%M-%S-$UUID.gz

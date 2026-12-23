@@ -1,0 +1,60 @@
+# Lets the app's ExternalSecret read AWS Secrets Manager. No credentials here: the operator's
+# service account has an IAM role through EKS Pod Identity (infra/terraform/modules/storage).
+apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata: { name: aws-secrets-manager }
+spec:
+  provider:
+    aws: { service: SecretsManager, region: ap-south-1 }
+---
+# What Jenkins may do in the cluster: manage the app in its own namespace, nothing else
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: steadypay
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: deployer, namespace: steadypay }
+rules:
+  - apiGroups: ["", apps, batch, autoscaling, policy, networking.k8s.io, monitoring.coreos.com, external-secrets.io]
+    resources:
+      - configmaps
+      - secrets          # Helm keeps its release history in secrets
+      - serviceaccounts
+      - services
+      - pods
+      - pods/log
+      - events
+      - deployments
+      - replicasets
+      - jobs
+      - horizontalpodautoscalers
+      - poddisruptionbudgets
+      - networkpolicies
+      - podmonitors
+      - prometheusrules
+      - externalsecrets
+    verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: deployer, namespace: steadypay }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: deployer }
+subjects: [{ apiGroup: rbac.authorization.k8s.io, kind: Group, name: steadypay-deployers }]
+---
+# The release gate asks Prometheus about the canary through a port-forward
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: read-prometheus, namespace: monitoring }
+rules:
+  - { apiGroups: [""], resources: [services, pods], verbs: [get, list] }
+  - { apiGroups: [""], resources: [pods/portforward], verbs: [create] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: read-prometheus, namespace: monitoring }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: read-prometheus }
+subjects: [{ apiGroup: rbac.authorization.k8s.io, kind: Group, name: steadypay-deployers }]

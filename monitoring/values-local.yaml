@@ -1,0 +1,11 @@
+# Added on top of values.yaml for a laptop or CI cluster
+prometheus:
+  service: { type: NodePort, nodePort: 30090 }
+  prometheusSpec:
+    retention: 1d
+    storageSpec: null
+    resources:
+      requests: { cpu: 100m, memory: 400Mi }
+      limits: { memory: 1500Mi }
+grafana:
+  service: { type: NodePort, nodePort: 30030 }
