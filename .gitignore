@@ -1,0 +1,13 @@
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.terraform/
+*.tfstate*
+infra/terraform/envs/*.backend
+infra/ansible/ci-playbook.yml
+infra/ansible/staging.yml
+infra/ansible/prod.yml
+drills/results/run-*
+app/results.xml
