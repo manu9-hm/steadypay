@@ -1,0 +1,6 @@
+# ansible-playbook jenkins.yml --limit staging -e @staging.yml
+- name: Set up the Jenkins server
+  hosts: jenkins
+  become: true
+  vars_files: [versions.yml]
+  roles: [base, docker, tools, jenkins]

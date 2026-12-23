@@ -1,0 +1,39 @@
+- name: Install base packages
+  ansible.builtin.apt:
+    name: [unattended-upgrades, ca-certificates, curl, git, python3-venv, shellcheck, unzip]
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Install security updates every night
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+    mode: "0644"
+
+- name: Create the journal settings folder
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d
+    state: directory
+    mode: "0755"
+
+- name: Cap the system journal
+  ansible.builtin.copy:
+    dest: /etc/systemd/journald.conf.d/size.conf
+    content: |
+      [Journal]
+      SystemMaxUse=1G
+    mode: "0644"
+  notify: Restart journald
+
+- name: See which services exist
+  ansible.builtin.service_facts:
+
+- name: Turn SSH off, since Systems Manager is the only way in
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+    masked: true
+  loop: "{{ ['ssh.socket', 'ssh.service'] | select('in', ansible_facts.services) | list }}"

@@ -1,0 +1,9 @@
+# Managed by Ansible
+[Service]
+# Reachable from this machine only. People come in through SSM port forwarding.
+Environment="JENKINS_LISTEN_ADDRESS=127.0.0.1"
+Environment="JAVA_OPTS=-Djava.awt.headless=true -Djenkins.install.runSetupWizard=false -Xmx2g"
+Environment="CASC_JENKINS_CONFIG=/etc/jenkins/jenkins.yaml"
+# Configuration as Code reads each file in here as a variable of the same name
+Environment="SECRETS=/etc/jenkins/secrets"
+TimeoutStartSec=300

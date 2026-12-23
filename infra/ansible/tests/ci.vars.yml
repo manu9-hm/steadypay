@@ -1,0 +1,9 @@
+deploy_env: staging
+aws_region: ap-south-1
+cluster_name: ci
+image_repository: ci/steadypay
+staging_repository: ""
+database_host: ci
+database_secret_arn: ci
+git_url: https://github.com/manu9-hm/steadypay.git
+jenkins_admin_password: ci-only-password

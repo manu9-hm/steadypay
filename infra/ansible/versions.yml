@@ -1,0 +1,32 @@
+# Everything installed from outside Ubuntu's own packages, with a checksum for each download
+tools:
+  - name: kubectl
+    version: "1.34.13"
+    url: https://dl.k8s.io/release/v1.34.13/bin/linux/amd64/kubectl
+    checksum: sha256:https://dl.k8s.io/release/v1.34.13/bin/linux/amd64/kubectl.sha256
+  - name: helm
+    version: "3.22.2"
+    url: https://get.helm.sh/helm-v3.22.2-linux-amd64.tar.gz
+    checksum: sha256:https://get.helm.sh/helm-v3.22.2-linux-amd64.tar.gz.sha256sum
+    path: linux-amd64/helm
+  - name: trivy
+    version: "0.77.0"
+    url: https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+    checksum: sha256:https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_checksums.txt
+    path: trivy
+  - name: kubeconform
+    version: "0.8.0"
+    url: https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz
+    checksum: sha256:https://github.com/yannh/kubeconform/releases/download/v0.8.0/CHECKSUMS
+    path: kubeconform
+  - name: promtool
+    version: "3.17.0"
+    url: https://github.com/prometheus/prometheus/releases/download/v3.17.0/prometheus-3.17.0.linux-amd64.tar.gz
+    checksum: sha256:https://github.com/prometheus/prometheus/releases/download/v3.17.0/sha256sums.txt
+    path: prometheus-3.17.0.linux-amd64/promtool
+
+plugin_manager_version: "2.17.0"
+plugin_manager_url: "https://github.com/jenkinsci/plugin-installation-manager-tool/releases/download/\
+  {{ plugin_manager_version }}/jenkins-plugin-manager-{{ plugin_manager_version }}.jar"
+plugin_manager_sha256: 791f4b82363b6ee5686c180cb203237b4452d25154102caa3c960d662714f497
+awscli_version: "1.46.3"

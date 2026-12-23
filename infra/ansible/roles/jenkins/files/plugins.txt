@@ -1,0 +1,8 @@
+configuration-as-code
+git
+job-dsl
+junit
+matrix-auth
+pipeline-model-definition
+timestamper
+workflow-aggregator

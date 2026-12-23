@@ -1,0 +1,23 @@
+- name: Look for an existing Docker
+  ansible.builtin.stat:
+    path: /usr/bin/docker
+  register: docker_binary
+
+- name: Install Docker from Ubuntu
+  ansible.builtin.apt:
+    name: [docker.io, docker-buildx]
+  when: not docker_binary.stat.exists
+
+- name: Start Docker
+  ansible.builtin.systemd_service:
+    name: docker
+    state: started
+    enabled: true
+
+# Old build layers are the usual reason a Jenkins disk fills up
+- name: Remove unused images every night
+  ansible.builtin.copy:
+    dest: /etc/cron.d/docker-prune
+    content: |
+      30 21 * * * root docker system prune --all --force --filter until=72h >/dev/null
+    mode: "0644"

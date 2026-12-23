@@ -1,0 +1,4 @@
+# Needed only to reach the EC2 instance through AWS Systems Manager
+collections:
+  - name: amazon.aws
+  - name: community.aws

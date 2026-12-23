@@ -1,0 +1,53 @@
+# Each version gets its own folder and /usr/local/bin points at the current one, so an upgrade
+# or a step back is a change to versions.yml and nothing else.
+- name: Create a folder for each tool version
+  ansible.builtin.file:
+    path: "/opt/tools/{{ item.name }}-{{ item.version }}"
+    state: directory
+    mode: "0755"
+  loop: "{{ tools }}"
+  loop_control: { label: "{{ item.name }} {{ item.version }}" }
+
+- name: Download tools and check them
+  ansible.builtin.get_url:
+    url: "{{ item.url }}"
+    dest: "/opt/tools/{{ item.name }}-{{ item.version }}/{{ item.url | basename }}"
+    checksum: "{{ item.checksum }}"
+    mode: "0755"
+  loop: "{{ tools }}"
+  loop_control: { label: "{{ item.name }} {{ item.version }}" }
+  register: tools_download
+  retries: 3
+  delay: 5
+  until: tools_download is succeeded
+
+- name: Unpack the ones that come as archives
+  ansible.builtin.unarchive:
+    src: "/opt/tools/{{ item.name }}-{{ item.version }}/{{ item.url | basename }}"
+    dest: "/opt/tools/{{ item.name }}-{{ item.version }}"
+    remote_src: true
+    creates: "/opt/tools/{{ item.name }}-{{ item.version }}/{{ item.path }}"
+  loop: "{{ tools | selectattr('path', 'defined') }}"
+  loop_control: { label: "{{ item.name }} {{ item.version }}" }
+
+- name: Put them on the PATH
+  ansible.builtin.file:
+    src: "/opt/tools/{{ item.name }}-{{ item.version }}/{{ item.path | default(item.name) }}"
+    dest: "/usr/local/bin/{{ item.name }}"
+    state: link
+    force: true
+  loop: "{{ tools }}"
+  loop_control: { label: "{{ item.name }} {{ item.version }}" }
+
+- name: Install the AWS CLI
+  ansible.builtin.pip:
+    name: "awscli=={{ awscli_version }}"
+    virtualenv: /opt/tools/awscli
+    virtualenv_command: python3 -m venv
+
+- name: Put the AWS CLI on the PATH
+  ansible.builtin.file:
+    src: /opt/tools/awscli/bin/aws
+    dest: /usr/local/bin/aws
+    state: link
+    force: true

@@ -1,0 +1,51 @@
+# Managed by Ansible. Changes made in the web interface are lost at the next restart.
+jenkins:
+  systemMessage: "SteadyPay {{ deploy_env }}. Configured from infra/ansible in the repository."
+  numExecutors: 2
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: admin
+          password: "${JENKINS_ADMIN_PASSWORD}"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+  globalNodeProperties:
+    - envVars:
+        env:
+          - { key: DEPLOY_ENV, value: "{{ deploy_env }}" }
+          - { key: AWS_REGION, value: "{{ aws_region }}" }
+          - { key: CLUSTER_NAME, value: "{{ cluster_name }}" }
+          - { key: IMAGE_REPOSITORY, value: "{{ image_repository }}" }
+          - { key: STAGING_REPOSITORY, value: "{{ staging_repository }}" }
+          - { key: DATABASE_HOST, value: "{{ database_host }}" }
+          - { key: DATABASE_SECRET_ARN, value: "{{ database_secret_arn }}" }
+unclassified:
+  location:
+    url: http://localhost:8080/
+jobs:
+  - script: |
+      pipelineJob('steadypay') {
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote { url('{{ git_url }}') }
+                branch('*/main')
+              }
+            }
+            scriptPath('Jenkinsfile')
+          }
+        }
+{% if deploy_env == 'staging' %}
+        properties {
+          pipelineTriggers {
+            triggers {
+              // Jenkins has no public address, so GitHub cannot call it: it asks instead
+              scmTrigger { scmpoll_spec('H/2 * * * *') }
+            }
+          }
+        }
+{% endif %}
+      }

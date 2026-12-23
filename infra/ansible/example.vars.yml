@@ -1,0 +1,11 @@
+# Copy to staging.yml or prod.yml and fill in from `terraform output`
+deploy_env: staging
+aws_region: ap-south-1
+cluster_name: steadypay-staging
+image_repository: 123456789012.dkr.ecr.ap-south-1.amazonaws.com/steadypay-staging
+staging_repository: ""        # production only: where tested images are copied from
+database_host: steadypay-staging.example.ap-south-1.rds.amazonaws.com
+database_secret_arn: arn:aws:secretsmanager:ap-south-1:123456789012:secret:example
+git_url: https://github.com/manu9-hm/steadypay.git
+# Never in this file. Give it in the environment: JENKINS_ADMIN_PASSWORD=... ansible-playbook ...
+jenkins_admin_password: "{{ lookup('ansible.builtin.env', 'JENKINS_ADMIN_PASSWORD', default=undef()) }}"
