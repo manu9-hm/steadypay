@@ -1,0 +1,127 @@
+[
+  {
+    "drill": "pod-kill",
+    "what": "One of three API pods is killed with no graceful shutdown",
+    "payments": 498,
+    "requests": 498,
+    "failed_requests": 0,
+    "failed_percent": 0.0,
+    "seconds_with_failures": 0.0,
+    "gave_up": 0,
+    "p50_ms": 27,
+    "p99_ms": 34,
+    "responses": {
+      "201": 498
+    },
+    "books": {
+      "mismatched_accounts": 0,
+      "unaccounted_paise": 0,
+      "pending": 0,
+      "payments": 6680
+    },
+    "lost_or_duplicated": 0,
+    "passed": true
+  },
+  {
+    "drill": "rolling-update",
+    "what": "Every API pod is replaced, one at a time, as in a normal release",
+    "payments": 897,
+    "requests": 897,
+    "failed_requests": 0,
+    "failed_percent": 0.0,
+    "seconds_with_failures": 0.0,
+    "gave_up": 0,
+    "p50_ms": 27,
+    "p99_ms": 42,
+    "responses": {
+      "201": 897
+    },
+    "books": {
+      "mismatched_accounts": 0,
+      "unaccounted_paise": 0,
+      "pending": 0,
+      "payments": 7577
+    },
+    "lost_or_duplicated": 0,
+    "passed": true
+  },
+  {
+    "drill": "database-outage",
+    "what": "Postgres is gone for 20 seconds, then comes back",
+    "payments": 1696,
+    "requests": 3154,
+    "failed_requests": 1458,
+    "failed_percent": 46.23,
+    "seconds_with_failures": 28.1,
+    "gave_up": 0,
+    "p50_ms": 1132,
+    "p99_ms": 5003,
+    "responses": {
+      "201": 1696,
+      "503": 1411,
+      "TimeoutError": 47
+    },
+    "api_pods_restarted": 0,
+    "books": {
+      "mismatched_accounts": 0,
+      "unaccounted_paise": 0,
+      "pending": 0,
+      "payments": 9273
+    },
+    "lost_or_duplicated": 0,
+    "passed": true
+  },
+  {
+    "drill": "bank-outage",
+    "what": "The bank hangs for 30 seconds, then recovers",
+    "payments": 1968,
+    "requests": 1968,
+    "failed_requests": 0,
+    "failed_percent": 0.0,
+    "seconds_with_failures": 0.0,
+    "gave_up": 0,
+    "p50_ms": 26,
+    "p99_ms": 1008,
+    "responses": {
+      "201": 960,
+      "202": 1008
+    },
+    "peak_pending": 910,
+    "seconds_to_clear_backlog": 27,
+    "books": {
+      "mismatched_accounts": 0,
+      "unaccounted_paise": 0,
+      "pending": 0,
+      "payments": 11241
+    },
+    "lost_or_duplicated": 0,
+    "passed": true
+  },
+  {
+    "drill": "bad-release",
+    "what": "A release that passes its health checks but fails 30% of payments",
+    "payments": 1054,
+    "requests": 1082,
+    "failed_requests": 28,
+    "failed_percent": 2.59,
+    "seconds_with_failures": 17.0,
+    "gave_up": 0,
+    "p50_ms": 27,
+    "p99_ms": 38,
+    "responses": {
+      "201": 1054,
+      "500": 28
+    },
+    "rolled_back": true,
+    "seconds_from_deploy_to_rolled_back": 24,
+    "reason": "ROLL BACK: 20 of 72 canary requests failed",
+    "books": {
+      "mismatched_accounts": 0,
+      "unaccounted_paise": 0,
+      "pending": 0,
+      "payments": 12295
+    },
+    "lost_or_duplicated": 0,
+    "passed": true
+  }
+]
