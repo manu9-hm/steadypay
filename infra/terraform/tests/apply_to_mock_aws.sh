@@ -27,7 +27,8 @@ provider "aws" {
 }
 TF
 
-export AWS_ENDPOINT_URL=http://127.0.0.1:$port
+# A name and not an address: one S3 API puts the account id in front of it
+export AWS_ENDPOINT_URL=http://localhost:$port
 export AWS_ACCESS_KEY_ID=mock AWS_SECRET_ACCESS_KEY=mock AWS_DEFAULT_REGION=ap-south-1
 unset AWS_PROFILE AWS_SESSION_TOKEN
 

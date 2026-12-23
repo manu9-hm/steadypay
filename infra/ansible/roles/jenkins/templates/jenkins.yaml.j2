@@ -43,7 +43,7 @@ jobs:
           pipelineTriggers {
             triggers {
               // Jenkins has no public address, so GitHub cannot call it: it asks instead
-              scmTrigger { scmpoll_spec('H/2 * * * *') }
+              pollSCM { scmpoll_spec('H/2 * * * *') }
             }
           }
         }

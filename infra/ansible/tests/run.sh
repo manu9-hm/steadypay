@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Build a real Jenkins server on this machine, twice, and ask it to check our Jenkinsfile.
 # Changes the machine it runs on, so it is meant for a throwaway CI runner.
-set -euo pipefail
+set -Eeuo pipefail
 [[ ${CI:-} == true ]] || { echo "refusing to run outside CI"; exit 1; }
 cd "$(dirname "$0")/.."
+trap 'sudo journalctl -u jenkins --no-pager | grep -vE "^\s+at " | tail -60' ERR
 
 sed 's/hosts: jenkins/hosts: all/' jenkins.yml >ci-playbook.yml
 play() { sudo env "PATH=$PATH" ansible-playbook -i 'localhost,' -c local ci-playbook.yml -e @tests/ci.vars.yml; }
