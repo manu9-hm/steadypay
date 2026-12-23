@@ -1,0 +1,101 @@
+# Service level objectives for POST /v1/payments, over 30 days:
+#   availability: 99.9% of requests do not fail with a 5xx
+#   latency:      99% of requests finish within 500 ms
+#
+# The burn-rate alerts follow chapter 5 of the Google SRE Workbook. A burn rate of 1 uses
+# exactly the 30-day error budget in 30 days; 14.4 uses 2% of it in one hour. Each alert
+# also needs a short window to agree, so that it stops soon after the problem does.
+#
+# Tests: monitoring/tests/rules_test.yaml. Every alert has a page in docs/runbooks.
+groups:
+  - name: steadypay-slo
+    interval: 15s
+    rules:
+      - record: steadypay:errors:ratio_5m
+        expr: |
+          (sum(rate(http_requests_total{route="/v1/payments",code=~"5.."}[5m])) or vector(0))
+          / (sum(rate(http_requests_total{route="/v1/payments"}[5m])) > 0)
+      - record: steadypay:errors:ratio_30m
+        expr: |
+          (sum(rate(http_requests_total{route="/v1/payments",code=~"5.."}[30m])) or vector(0))
+          / (sum(rate(http_requests_total{route="/v1/payments"}[30m])) > 0)
+      - record: steadypay:errors:ratio_1h
+        expr: |
+          (sum(rate(http_requests_total{route="/v1/payments",code=~"5.."}[1h])) or vector(0))
+          / (sum(rate(http_requests_total{route="/v1/payments"}[1h])) > 0)
+      - record: steadypay:errors:ratio_6h
+        expr: |
+          (sum(rate(http_requests_total{route="/v1/payments",code=~"5.."}[6h])) or vector(0))
+          / (sum(rate(http_requests_total{route="/v1/payments"}[6h])) > 0)
+      - record: steadypay:errors:ratio_3d
+        expr: |
+          (sum(rate(http_requests_total{route="/v1/payments",code=~"5.."}[3d])) or vector(0))
+          / (sum(rate(http_requests_total{route="/v1/payments"}[3d])) > 0)
+      - record: steadypay:slow:ratio_5m
+        expr: |
+          1 - sum(rate(http_request_duration_seconds_bucket{route="/v1/payments",le="0.5"}[5m]))
+          / (sum(rate(http_request_duration_seconds_count{route="/v1/payments"}[5m])) > 0)
+      - record: steadypay:slow:ratio_1h
+        expr: |
+          1 - sum(rate(http_request_duration_seconds_bucket{route="/v1/payments",le="0.5"}[1h]))
+          / (sum(rate(http_request_duration_seconds_count{route="/v1/payments"}[1h])) > 0)
+      - alert: ErrorBudgetBurnFast
+        expr: steadypay:errors:ratio_1h > 14.4 * 0.001 and steadypay:errors:ratio_5m > 14.4 * 0.001
+        labels: { severity: page }
+        annotations:
+          summary: Payments are failing fast enough to use 2% of the monthly error budget in an hour
+          runbook_url: https://github.com/manu9-hm/steadypay/blob/main/docs/runbooks/ErrorBudgetBurnFast.md
+      - alert: ErrorBudgetBurnSlow
+        expr: steadypay:errors:ratio_6h > 6 * 0.001 and steadypay:errors:ratio_30m > 6 * 0.001
+        labels: { severity: page }
+        annotations:
+          summary: Payments are failing fast enough to use 5% of the monthly error budget in six hours
+          runbook_url: https://github.com/manu9-hm/steadypay/blob/main/docs/runbooks/ErrorBudgetBurnSlow.md
+      - alert: ErrorBudgetBurnTicket
+        expr: steadypay:errors:ratio_3d > 0.001 and steadypay:errors:ratio_6h > 0.001
+        labels: { severity: ticket }
+        annotations:
+          summary: The error budget will run out before the month ends
+          runbook_url: https://github.com/manu9-hm/steadypay/blob/main/docs/runbooks/ErrorBudgetBurnTicket.md
+      - alert: PaymentsSlow
+        expr: steadypay:slow:ratio_1h > 14.4 * 0.01 and steadypay:slow:ratio_5m > 14.4 * 0.01
+        labels: { severity: page }
+        annotations:
+          summary: Too many payments take longer than 500 ms
+          runbook_url: https://github.com/manu9-hm/steadypay/blob/main/docs/runbooks/PaymentsSlow.md
+
+  - name: steadypay-symptoms
+    rules:
+      - alert: PaymentsAPIDown
+        expr: absent(up{container="api",namespace="steadypay"} == 1)
+        for: 1m
+        labels: { severity: page }
+        annotations:
+          summary: Prometheus cannot reach a single payments API pod
+          runbook_url: https://github.com/manu9-hm/steadypay/blob/main/docs/runbooks/PaymentsAPIDown.md
+      - alert: LedgerMismatch
+        expr: max(ledger_mismatched_accounts) > 0 or max(abs(ledger_unaccounted_paise)) > 0
+        labels: { severity: page }
+        annotations:
+          summary: The books do not balance, so money was created or lost
+          runbook_url: https://github.com/manu9-hm/steadypay/blob/main/docs/runbooks/LedgerMismatch.md
+      - alert: PaymentsStuckPending
+        expr: max(payments_oldest_pending_seconds) > 300
+        labels: { severity: page }
+        annotations:
+          summary: A customer has waited over five minutes for a payment to finish
+          runbook_url: https://github.com/manu9-hm/steadypay/blob/main/docs/runbooks/PaymentsStuckPending.md
+      - alert: ReconcilerDown
+        expr: absent(up{container="reconciler",namespace="steadypay"} == 1)
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: Pending payments are not being finished and the books are not being checked
+          runbook_url: https://github.com/manu9-hm/steadypay/blob/main/docs/runbooks/ReconcilerDown.md
+      - alert: BankUnavailable
+        expr: max(bank_circuit_open) == 1
+        for: 2m
+        labels: { severity: ticket }
+        annotations:
+          summary: The bank is not answering, so new payments are left pending
+          runbook_url: https://github.com/manu9-hm/steadypay/blob/main/docs/runbooks/BankUnavailable.md

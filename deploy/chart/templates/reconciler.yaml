@@ -1,0 +1,42 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-reconciler
+  labels:
+    {{- include "steadypay.labels" . | nindent 4 }}
+    app.kubernetes.io/component: reconciler
+spec:
+  replicas: 1
+  # Two running at once is safe (see finish_payment), so the default rolling update is fine
+  selector:
+    matchLabels:
+      {{- include "steadypay.selector" . | nindent 6 }}
+      app.kubernetes.io/component: reconciler
+  template:
+    metadata:
+      labels:
+        {{- include "steadypay.labels" . | nindent 8 }}
+        app.kubernetes.io/component: reconciler
+        version: {{ .Values.image.tag | quote }}
+    spec:
+      serviceAccountName: {{ .Release.Name }}
+      automountServiceAccountToken: false
+      securityContext: {{- include "steadypay.podSecurity" . | nindent 8 }}
+      containers:
+        - name: reconciler
+          image: {{ include "steadypay.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [python, -m, steadypay.reconciler]
+          securityContext: {{- include "steadypay.containerSecurity" . | nindent 12 }}
+          ports:
+            - { name: metrics, containerPort: 9000 }
+          env:
+            {{- include "steadypay.env" . | nindent 12 }}
+            - { name: APP_VERSION, value: {{ .Values.image.tag | quote }} }
+          livenessProbe:
+            httpGet: { path: /metrics, port: metrics }
+            periodSeconds: 20
+            timeoutSeconds: 3
+          resources: {{- toYaml .Values.reconciler.resources | nindent 12 }}
+          volumeMounts: {{- include "steadypay.dbMount" . | nindent 12 }}
+      volumes: {{- include "steadypay.dbVolume" . | nindent 8 }}

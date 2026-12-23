@@ -1,0 +1,43 @@
+{{- if .Values.networkPolicy.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "steadypay.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "steadypay.selector" . | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {}
+        {{- range .Values.networkPolicy.allowedCIDRs }}
+        - ipBlock: { cidr: {{ . }} }
+        {{- end }}
+      ports: [{ port: 8080 }, { port: 8081 }]
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: monitoring }
+      ports: [{ port: 9000 }]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+    - to:
+        {{- range .Values.networkPolicy.databaseCIDRs }}
+        - ipBlock: { cidr: {{ . }} }
+        {{- else }}
+        - podSelector: {}
+        {{- end }}
+      ports: [{ port: 5432 }]
+    - to:
+        {{- if .Values.bank.simulator }}
+        - podSelector: {}
+        {{- else }}
+        {{- range .Values.networkPolicy.bankCIDRs }}
+        - ipBlock: { cidr: {{ . }} }
+        {{- end }}
+        {{- end }}
+      ports: [{ port: {{ ternary 8081 443 .Values.bank.simulator }} }]
+{{- end }}

@@ -1,0 +1,14 @@
+# Account ids, hosts and secret names come from Terraform outputs; the pipeline passes them in
+bank: { simulator: true }
+database:
+  seedDemo: true
+  externalSecret: { enabled: true }
+service:
+  type: LoadBalancer
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-type: nlb
+    service.beta.kubernetes.io/aws-load-balancer-internal: "true"
+networkPolicy:
+  allowedCIDRs: ["10.20.0.0/16"]
+  databaseCIDRs: ["10.20.0.0/16"]
+monitoring: { enabled: true }

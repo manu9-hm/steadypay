@@ -1,0 +1,6 @@
+# Laptop or CI cluster: Postgres in the cluster, a pretend bank, API on a fixed port
+bank: { simulator: true }
+database: { host: postgres, sslmode: disable, seedDemo: true }
+service: { type: NodePort, nodePort: 30080 }
+networkPolicy: { allowedCIDRs: ["0.0.0.0/0"] }
+autoscaling: { minReplicas: 3, maxReplicas: 5 }

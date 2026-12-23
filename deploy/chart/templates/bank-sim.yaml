@@ -1,0 +1,47 @@
+{{- if .Values.bank.simulator }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-bank-sim
+  labels:
+    {{- include "steadypay.labels" . | nindent 4 }}
+    app.kubernetes.io/component: bank-sim
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "steadypay.selector" . | nindent 6 }}
+      app.kubernetes.io/component: bank-sim
+  template:
+    metadata:
+      labels:
+        {{- include "steadypay.labels" . | nindent 8 }}
+        app.kubernetes.io/component: bank-sim
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {{- include "steadypay.podSecurity" . | nindent 8 }}
+      containers:
+        - name: bank-sim
+          image: {{ include "steadypay.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [uvicorn, "steadypay.bank_sim:app", --host, 0.0.0.0, --port, "8081", --no-access-log]
+          securityContext: {{- include "steadypay.containerSecurity" . | nindent 12 }}
+          ports: [{ name: http, containerPort: 8081 }]
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 2
+          resources:
+            requests: { cpu: 25m, memory: 64Mi }
+            limits: { memory: 128Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-bank-sim
+  labels: {{- include "steadypay.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "steadypay.selector" . | nindent 4 }}
+    app.kubernetes.io/component: bank-sim
+  ports: [{ name: http, port: 80, targetPort: http }]
+{{- end }}

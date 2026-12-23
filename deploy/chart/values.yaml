@@ -1,0 +1,63 @@
+image:
+  repository: steadypay
+  tag: ""            # set by the pipeline; the git commit
+  pullPolicy: IfNotPresent
+
+api:
+  resources:
+    requests: { cpu: 100m, memory: 160Mi }
+    limits: { memory: 320Mi }   # no CPU limit: throttling shows up as payment latency
+  extraEnv: {}
+
+autoscaling:
+  minReplicas: 3
+  maxReplicas: 10
+  targetCPUPercent: 65
+
+# One extra pod with the new version. The Service sends it a share of live traffic
+# while scripts/deploy.sh decides whether the release goes on.
+canary:
+  enabled: false
+  tag: ""
+  replicas: 1
+  extraEnv: {}
+
+reconciler:
+  resources:
+    requests: { cpu: 25m, memory: 96Mi }
+    limits: { memory: 192Mi }
+
+bank:
+  url: ""                    # defaults to the simulator when that is enabled
+  timeoutSeconds: "1.0"
+  simulator: false           # development and staging only
+
+database:
+  host: ""
+  name: steadypay
+  user: steadypay
+  sslmode: require
+  secretName: steadypay-db   # must hold a key called "password"
+  seedDemo: false
+  # Keep the secret above in step with AWS Secrets Manager (needs External Secrets Operator)
+  externalSecret:
+    enabled: false
+    storeName: aws-secrets-manager
+    remoteKey: ""
+    remoteProperty: password
+
+service:
+  type: ClusterIP
+  nodePort: null
+  annotations: {}
+
+networkPolicy:
+  enabled: true
+  # Who may call the API, besides pods in the same namespace
+  allowedCIDRs: []
+  databaseCIDRs: []          # empty means Postgres runs inside the cluster
+  bankCIDRs: ["0.0.0.0/0"]
+
+monitoring:
+  enabled: false             # needs the Prometheus Operator CRDs
+  labels: { release: monitoring }

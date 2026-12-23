@@ -1,0 +1,32 @@
+{{- if .Values.monitoring.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- merge (include "steadypay.labels" . | fromYaml) .Values.monitoring.labels | toYaml | nindent 4 }}
+spec:
+  selector:
+    matchLabels: {{- include "steadypay.selector" . | nindent 6 }}
+  # Copied onto every series, so queries can compare the canary with the stable pods
+  podTargetLabels: [track, version]
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 5s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- merge (include "steadypay.labels" . | fromYaml) .Values.monitoring.labels | toYaml | nindent 4 }}
+spec: {{- .Files.Get "files/rules.yaml" | nindent 2 }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-dashboard
+  labels:
+    {{- include "steadypay.labels" . | nindent 4 }}
+    grafana_dashboard: "1"
+data:
+  steadypay.json: |- {{- .Files.Get "files/dashboard.json" | nindent 4 }}
+{{- end }}

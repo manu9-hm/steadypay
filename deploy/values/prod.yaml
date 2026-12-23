@@ -1,0 +1,14 @@
+bank:
+  url: https://bank.example.com   # replace with the real bank endpoint
+database:
+  externalSecret: { enabled: true }
+service:
+  type: LoadBalancer
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-type: nlb
+    service.beta.kubernetes.io/aws-load-balancer-internal: "true"
+networkPolicy:
+  allowedCIDRs: ["10.30.0.0/16"]
+  databaseCIDRs: ["10.30.0.0/16"]
+autoscaling: { minReplicas: 6, maxReplicas: 30 }
+monitoring: { enabled: true }

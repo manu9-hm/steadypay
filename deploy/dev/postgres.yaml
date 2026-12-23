@@ -1,0 +1,45 @@
+# Throwaway Postgres for local and CI clusters. Staging and production use RDS.
+apiVersion: v1
+kind: Secret
+metadata: { name: steadypay-db }
+stringData: { password: local-only-password }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: postgres }
+spec:
+  selector: { app: postgres }
+  ports: [{ port: 5432 }]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: postgres }
+spec:
+  serviceName: postgres
+  selector: { matchLabels: { app: postgres } }
+  template:
+    metadata: { labels: { app: postgres } }
+    spec:
+      terminationGracePeriodSeconds: 10
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          env:
+            - { name: POSTGRES_USER, value: steadypay }
+            - { name: POSTGRES_DB, value: steadypay }
+            - { name: PGDATA, value: /data/pg }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: steadypay-db, key: password } }
+          ports: [{ containerPort: 5432 }]
+          readinessProbe:
+            exec: { command: [pg_isready, -U, steadypay, -h, 127.0.0.1] }
+            periodSeconds: 2
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 512Mi }
+          volumeMounts: [{ name: data, mountPath: /data }]
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 1Gi } }
