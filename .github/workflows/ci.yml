@@ -1,0 +1,137 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  KIND_VERSION: v0.33.0
+  KIND_SHA256: aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d
+  KUBECONFORM_SHA256: 9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
+  PROMETHEUS_SHA256: 9a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427
+  TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+
+jobs:
+  app:
+    name: App tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: scripts/test_app.sh
+
+  config:
+    name: Chart, alerts, scripts
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install tools
+        run: |
+          pip install --quiet --break-system-packages pytest ruff
+          cd "$(mktemp -d)"
+          curl -sSfLo kubeconform.tgz https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz
+          curl -sSfLo prometheus.tgz https://github.com/prometheus/prometheus/releases/download/v3.17.0/prometheus-3.17.0.linux-amd64.tar.gz
+          echo "$KUBECONFORM_SHA256 kubeconform.tgz" | sha256sum -c
+          echo "$PROMETHEUS_SHA256 prometheus.tgz" | sha256sum -c
+          tar xzf kubeconform.tgz && tar xzf prometheus.tgz --strip-components=1
+          sudo install kubeconform promtool /usr/local/bin
+      - run: scripts/check.sh
+
+  image:
+    name: Image scan
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t steadypay:ci app
+      - name: Scan for known holes that have a fix
+        run: |
+          cd "$(mktemp -d)"
+          curl -sSfLo trivy.tgz https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz
+          echo "$TRIVY_SHA256 trivy.tgz" | sha256sum -c
+          tar xzf trivy.tgz trivy
+          ./trivy image --exit-code 1 --ignore-unfixed --severity HIGH,CRITICAL steadypay:ci
+
+  terraform:
+    name: Terraform (${{ matrix.environment }}, mock AWS)
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix: { environment: [staging, prod] }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with: { terraform_version: 1.17.3, terraform_wrapper: false }
+      - run: terraform fmt -check -recursive infra/terraform
+      - run: pip install --quiet --break-system-packages 'moto[server]==5.2.7' boto3
+      - run: infra/terraform/tests/apply_to_mock_aws.sh ${{ matrix.environment }}
+
+  jenkins:
+    name: Ansible builds Jenkins
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: pip install --quiet --break-system-packages ansible-core==2.22.1 ansible-lint==26.11.1
+      - run: ansible-lint --offline
+        working-directory: infra/ansible
+      - run: infra/ansible/tests/run.sh
+
+  drills:
+    name: Canary release and failure drills
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install kind
+        run: |
+          curl -sSfLo kind "https://github.com/kubernetes-sigs/kind/releases/download/$KIND_VERSION/kind-linux-amd64"
+          echo "$KIND_SHA256 kind" | sha256sum -c && sudo install kind /usr/local/bin && rm kind
+      - run: make cluster monitoring
+      - name: Install the first version
+        run: make image app TAG=v1
+      - name: Release a second version through the canary
+        run: make image app TAG=v2
+      - run: make drills
+      - name: Publish the results
+        if: always()
+        run: cat drills/results/latest.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Prometheus has loaded the alerts and Grafana the dashboard
+        run: |
+          curl -sf localhost:30090/api/v1/rules | grep -q ErrorBudgetBurnFast
+          password=$(kubectl -n monitoring get secret monitoring-grafana -o jsonpath='{.data.admin-password}' | base64 -d)
+          curl -sf -u "admin:$password" localhost:30030/api/dashboards/uid/steadypay | grep -q 'Error budget left'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: drill-results, path: drills/results }
+      - name: Show what went wrong
+        if: failure()
+        run: |
+          kubectl get pods -A
+          kubectl -n steadypay get events --sort-by=.lastTimestamp | tail -30
+          kubectl -n steadypay logs -l app.kubernetes.io/name=steadypay --tail=20 --prefix || true
+
+  logging:
+    name: Logs reach Elasticsearch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install kind
+        run: |
+          curl -sSfLo kind "https://github.com/kubernetes-sigs/kind/releases/download/$KIND_VERSION/kind-linux-amd64"
+          echo "$KIND_SHA256 kind" | sha256sum -c && sudo install kind /usr/local/bin && rm kind
+      - run: make cluster image TAG=v1
+      - run: scripts/deploy.sh v1 deploy/values/local.yaml
+      - run: make logging
+      - run: logging/test.sh
+      - name: Show what went wrong
+        if: failure()
+        run: |
+          kubectl get pods -A
+          kubectl -n logging get elasticsearch,kibana || true
+          kubectl -n logging logs -l app.kubernetes.io/name=fluent-bit --tail=30 || true
+          kubectl -n logging get events --sort-by=.lastTimestamp | tail -20
